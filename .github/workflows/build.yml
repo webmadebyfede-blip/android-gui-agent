@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,11 +21,21 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK
+        run: |
+          set -e
+          mkdir -p "$ANDROID_HOME"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+            sdkmanager --sdk_root="$ANDROID_HOME" \
+              "platform-tools" \
+              "platforms;android-34" \
+              "build-tools;34.0.0"
+          else
+            ls -la "$ANDROID_HOME" || true
+            find / -name "sdkmanager" 2>/dev/null || true
+            exit 1
+          fi
 
       - name: Normalize project layout and Gradle files
         run: |
@@ -38,6 +51,27 @@ jobs:
           for f in *.kt; do
             [ -e "$f" ] && mv "$f" "app/src/main/java/com/example/guiagent/$f"
           done
+
+          if [ ! -f "app/src/main/res/values/strings.xml" ]; then
+            cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">GUI Agent</string>
+          </resources>
+          EOF
+          fi
+
+          if [ ! -f "app/src/main/res/xml/accessibility_service_config.xml" ]; then
+            cat << 'EOF' > app/src/main/res/xml/accessibility_service_config.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+              android:canPerformGestures="true"
+              android:canRetrieveWindowContent="true"
+              android:notificationTimeout="100" />
+          EOF
+          fi
 
           if [ ! -f "settings.gradle.kts" ]; then
             cat << 'EOF' > settings.gradle.kts
