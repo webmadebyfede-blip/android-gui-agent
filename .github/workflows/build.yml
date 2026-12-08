@@ -151,17 +151,19 @@ jobs:
           EOF
           fi
 
-      - name: Build Debug APK
+            - name: Build Debug APK
         run: |
           if [ ! -f "./gradlew" ]; then
             gradle wrapper --gradle-version 8.7 --no-daemon
           fi
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace --no-daemon
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          set +e
+          ./gradlew assembleDebug --no-daemon > build.log 2>&1
+          EXIT_CODE=$?
+          set -e
+          cat build.log
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== WICHTIGE FEHLERZEILEN ==="
+            grep -E "(^e:|error:|FAILURE:|Execution failed|Could not find|AAPT:)" build.log | tail -n 25 || true
+            exit "$EXIT_CODE"
+          fi
